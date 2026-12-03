@@ -1,0 +1,26 @@
+# Full offline training, LLM generation, notebook, and report-generation dependencies
+-r requirements.txt
+
+# Classical gradient boosting & Phase II Transformer training
+xgboost>=2.1.3,<3.0.0
+torch>=2.5.1
+transformers>=4.46.3
+datasets>=3.1.0
+accelerate>=1.1.1
+
+# Data ingestion, HTML cleaning & URL parsing
+beautifulsoup4>=4.12.3
+tldextract>=5.1.3
+
+# Local LLM client (Ollama / OpenAI-compatible local endpoint)
+requests>=2.32.3
+openai>=1.55.3
+tqdm>=4.67.1
+
+# Offline plotting, notebooks & academic report export
+matplotlib>=3.9.2
+seaborn>=0.13.2
+jupyter>=1.1.1
+nbformat>=5.10.4
+python-docx>=1.1.2
+reportlab>=4.2.0

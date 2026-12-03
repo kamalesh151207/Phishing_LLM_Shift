@@ -32,7 +32,12 @@ phishing-llm-shift/
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
+
+# Web app / inference runtime (lightweight prebuilt wheels)
 pip install -r requirements.txt
+
+# Optional: full offline training, LLM generation, notebooks, and DOCX/PDF reporting
+pip install -r requirements-train.txt
 ```
 
 ---
