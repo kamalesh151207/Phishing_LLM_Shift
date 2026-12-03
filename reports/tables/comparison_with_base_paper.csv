@@ -1,0 +1,11 @@
+dimension,base_paper_gutierrez_2026,proposed_project
+Task,Human phishing vs LLM phishing,Phishing vs legitimate (both human and LLM)
+Legitimate emails,Absent (phishing-only corpus),"Included, human and LLM"
+LLMs,"GPT-4.1, DeepSeek 3.2, Llama 3.3 70B (paid/API)","Llama, Mistral, Qwen (free/local via Ollama)"
+Length control,Not controlled,"Length-controlled (80-250 tokens, quantile matching)"
+Features,17 stylometric features,"TF-IDF (word + char), 13 style, 6 URL features"
+Models,"Logistic Regression, XGBoost","TF-IDF+LR/SVM, Style-Only, DistilBERT, Hybrid Late Fusion"
+Attack test,Absent (listed as future work),LLM paraphrase attack + evasion rate
+Main metric,F1 and AUC,"FPR primary (FPR@95% recall, FPR@0.5), plus F1/AUC"
+Demo,None,Interactive Streamlit demo with feature attribution
+Positioning,Cross-model phishing generator evaluation,Systematic extension (not claimed as 'first' or 'novel')

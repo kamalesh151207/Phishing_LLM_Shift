@@ -1,0 +1,6 @@
+model_id,display_name,feature_input,key_hyperparameters,seed
+baseline_lr,Baseline A (TF-IDF + Logistic Regression),TF-IDF (word 1-2 + char 3-5),"C=1.0, class_weight=balanced, max_iter=1000",42
+baseline_svm,Baseline B (TF-IDF + Linear SVM),TF-IDF (word 1-2 + char 3-5),"LinearSVC C=1.0, sigmoid calibration cv=3",42
+style_only,Style-Only (XGBoost / Logistic Regression),13 stylometric features,"XGBoost (200 trees, depth 4, lr 0.08) or scaled LR fallback",42
+distilbert,DistilBERT Fine-Tuned,Cleaned Subject + Body text (max 256 tokens),"epochs=3, lr=2e-05, batch=16",42
+hybrid_fusion,Hybrid Late Fusion (TF-IDF+Style+URL + DistilBERT),Late fusion: P(tabular_full) + P(DistilBERT),meta_learner=logistic_regression,42

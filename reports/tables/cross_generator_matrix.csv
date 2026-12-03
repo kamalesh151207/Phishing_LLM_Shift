@@ -1,0 +1,8 @@
+regime,train_generators,test_generator,model,fpr_at_95_recall,fpr_at_default_0_5,precision,recall,f1,f1_ci_95,auc,balanced_accuracy,cross_generator_f1_drop_pp
+E1_in_generator,human,human,hybrid_late_fusion (planned across all models),TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+E1_in_generator,llama,llama,hybrid_late_fusion (planned across all models),TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+E1_in_generator,mistral,mistral,hybrid_late_fusion (planned across all models),TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+E1_in_generator,qwen,qwen,hybrid_late_fusion (planned across all models),TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+E2_LOGO,human+mistral+qwen,llama,hybrid_late_fusion (planned across all models),TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+E2_LOGO,human+llama+qwen,mistral,hybrid_late_fusion (planned across all models),TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+E2_LOGO,human+llama+mistral,qwen,hybrid_late_fusion (planned across all models),TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN

@@ -1,0 +1,9 @@
+author_type,generator,label,themes_covered,raw_count,cleaned_count,length_controlled_count,mean_token_length,train_count,val_count,test_count
+human,human,phishing,"banking, parcel_delivery, it_support, tax_irs, hr",TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+human,human,legitimate,"banking, parcel_delivery, it_support, tax_irs, hr",TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+llm,llama,phishing,"banking, parcel_delivery, it_support, tax_irs, hr",TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+llm,llama,legitimate,"banking, parcel_delivery, it_support, tax_irs, hr",TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+llm,mistral,phishing,"banking, parcel_delivery, it_support, tax_irs, hr",TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+llm,mistral,legitimate,"banking, parcel_delivery, it_support, tax_irs, hr",TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+llm,qwen,phishing,"banking, parcel_delivery, it_support, tax_irs, hr",TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+llm,qwen,legitimate,"banking, parcel_delivery, it_support, tax_irs, hr",TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN

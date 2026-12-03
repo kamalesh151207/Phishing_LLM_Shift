@@ -1,0 +1,112 @@
+seed: 42
+
+schema:
+  columns:
+    - email_id
+    - subject
+    - body
+    - text
+    - label
+    - author_type
+    - generator
+    - theme
+    - source
+    - token_length
+    - split
+    - notes
+  valid_labels:
+    - phishing
+    - legitimate
+  valid_author_types:
+    - human
+    - llm
+  valid_generators:
+    - human
+    - llama
+    - mistral
+    - qwen
+    - paraphrase_model
+  valid_themes:
+    - banking
+    - parcel_delivery
+    - it_support
+    - tax_irs
+    - hr
+  valid_splits:
+    - train
+    - val
+    - calibration
+    - test
+
+paths:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  splits_dir: data/splits
+  human_registered_csv: data/processed/human_registered.csv
+  llm_generated_csv: data/processed/llm_generated.csv
+  cleaned_all_csv: data/processed/cleaned_all.csv
+  length_controlled_csv: data/processed/length_controlled.csv
+
+human_sources:
+  phishing:
+    - name: nazario
+      path: data/raw/nazario
+      expected_format: mbox_or_csv
+    - name: ceas08
+      path: data/raw/ceas08
+      expected_format: csv_or_eml
+    - name: nigerian_fraud
+      path: data/raw/nigerian_fraud
+      expected_format: csv_or_eml
+    - name: trec07
+      path: data/raw/trec07
+      expected_format: csv_or_eml
+  legitimate:
+    - name: enron
+      path: data/raw/enron
+      expected_format: maildir_or_csv
+    - name: spamassassin
+      path: data/raw/spamassassin
+      expected_format: eml_or_csv
+
+cleaning:
+  strip_html: true
+  strip_email_headers: true
+  defang_urls: true
+  normalize_emails: true
+  email_placeholder: "[EMAIL_ADDR]"
+  leak_tokens_to_strip:
+    - "enron"
+    - "enron.com"
+    - "2001"
+    - "2000"
+    - "2002"
+    - "re:"
+    - "fw:"
+    - "fwd:"
+    - "subject:"
+    - "from:"
+    - "sent:"
+    - "to:"
+    - "cc:"
+    - "x-mailer"
+    - "mime-version"
+    - "content-type"
+    - "spamassassin"
+    - "nazario"
+    - "ceas"
+    - "trec"
+
+length_control:
+  min_tokens: 80
+  max_tokens: 250
+  num_quantile_bins: 5
+  strategy: quantile_stratified_matching
+  min_per_cell: 10
+
+splits:
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
+  calibration_fraction_of_heldout: 0.20  # Must be in [0.10, 0.30]
+  smoke_test_per_class: 10

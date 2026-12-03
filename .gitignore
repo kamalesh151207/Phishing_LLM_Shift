@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Data (raw public datasets & large intermediate files are not redistributed)
+data/raw/*
+!data/raw/README.md
+data/processed/*.csv
+data/processed/*.parquet
+data/processed/*.npz
+data/processed/*.pkl
+data/splits/*.csv
+!data/processed/.gitkeep
+!data/splits/.gitkeep
+
+# Trained models & checkpoints
+models/
+checkpoints/
+artifacts/
+*.joblib
+*.pt
+*.bin
+*.safetensors
+
+# Logs & OS
+reports/logs/*.log
+reports/logs/*.json
+!reports/logs/.gitkeep
+.DS_Store
+Thumbs.db
+.env

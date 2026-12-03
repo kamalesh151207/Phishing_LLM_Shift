@@ -1,0 +1,6 @@
+detector,paraphrase_model,tested_phishing_emails,detected_original,detected_paraphrased,evasion_rate,post_attack_recall,refusals_recorded
+Baseline A (TF-IDF+LR),qwen2.5:7b (local),TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+Baseline B (TF-IDF+LinearSVM),qwen2.5:7b (local),TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+Style-Only,qwen2.5:7b (local),TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+DistilBERT,qwen2.5:7b (local),TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+Hybrid Late Fusion,qwen2.5:7b (local),TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN

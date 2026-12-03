@@ -1,0 +1,4 @@
+check_name,input_feature,auc,f1,fpr_at_default,shortcut_risk_flag,mitigation
+E5.1 Length-only baseline (phishing vs legitimate),token_length only,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,Quantile length matching within 80-250 whitespace tokens
+E5.2 Author classification on legitimate-only emails (human vs LLM),TF-IDF on legitimate emails only,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,"Strip source tokens (Enron, 2001, headers) and inspect top weights"
+E5.3 Metadata-only baseline audit,"headers, dates, sender, source (disallowed in deployment)",TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,Strict exclusion of metadata columns from feature pipeline

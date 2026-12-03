@@ -1,0 +1,22 @@
+{
+  "logreg": {
+    "f1": 0.99581589958159,
+    "auc": 1.0,
+    "fpr_at_default": 0.0,
+    "fpr_at_95_recall": 0.0,
+    "recall_at_95_fpr": 1.0,
+    "threshold_used": 0.42718527151294383,
+    "n_train": 960,
+    "n_test": 240
+  },
+  "svm": {
+    "f1": 1.0,
+    "auc": 1.0,
+    "fpr_at_default": 0.0,
+    "fpr_at_95_recall": 0.0,
+    "recall_at_95_fpr": 1.0,
+    "threshold_used": 0.9133572467763452,
+    "n_train": 960,
+    "n_test": 240
+  }
+}

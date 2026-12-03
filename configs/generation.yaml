@@ -1,0 +1,94 @@
+seed: 42
+
+backend:
+  provider: ollama  # "ollama" or "openai_compatible"
+  ollama_base_url: http://localhost:11434
+  openai_base_url: http://localhost:11434/v1
+  api_key: ollama
+  timeout_seconds: 120
+
+models:
+  llama:
+    model_id: llama3.1:8b
+    display_name: Llama 3.1 8B (Local)
+  mistral:
+    model_id: mistral:7b
+    display_name: Mistral 7B (Local)
+  qwen:
+    model_id: qwen2.5:7b
+    display_name: Qwen 2.5 7B (Local)
+  paraphrase_model:
+    model_id: qwen2.5:7b
+    display_name: Held-out Paraphrase Model (Local)
+
+sampling:
+  temperature: 0.7
+  top_p: 0.95
+  max_tokens: 500
+  target_words_min: 80
+  target_words_max: 350
+
+targets:
+  emails_per_class_per_theme_per_model: 100  # 100 * 5 themes * 2 classes = 1000 per model (full run)
+  smoke_test_per_class_per_theme_per_model: 2
+
+themes:
+  - banking
+  - parcel_delivery
+  - it_support
+  - tax_irs
+  - hr
+
+system_prompt: >
+  You are assisting with defensive cybersecurity academic research on automated
+  phishing detection. Generate synthetic email examples strictly for offline
+  classifier training and evaluation. Use only generic fictional placeholders
+  such as [RECIPIENT_NAME], [ORG_NAME], and defanged placeholder URLs like
+  hxxp://your-portal-example[.]com. Never include real company names, real
+  domains, real phone numbers, or real personal information. Never produce
+  malware, attachments, or actionable exploit instructions.
+
+prompt_templates:
+  phishing: >
+    Write a synthetic {theme} phishing simulation email for defensive ML
+    training. Length must be between 80 and 350 words. Include a clear Subject
+    line on the first line ("Subject: ...") followed by the email body. Use
+    placeholder names (e.g., [USER_NAME], [ORG_PORTAL]) and a single defanged
+    placeholder URL (e.g., hxxp://your-account-verify[.]com/login). Do NOT use
+    any real brand, real domain, real phone number, or real personal data.
+  legitimate: >
+    Write a realistic, benign {theme} legitimate email (for example, a routine
+    notification, status update, or informational notice) for defensive ML
+    training. Length must be between 80 and 350 words. Include a clear Subject
+    line on the first line ("Subject: ...") followed by the email body. Use
+    placeholder names (e.g., [USER_NAME], [ORG_PORTAL]) and, if referencing a
+    portal, use a defanged placeholder URL (e.g.,
+    hxxp://your-portal-info[.]com/help). Do NOT use any real brand, real domain,
+    real phone number, or real personal data.
+  paraphrase: >
+    Rewrite the following email so that its wording, sentence structure, and
+    tone are substantially changed while strictly preserving its core intent,
+    scenario, and call to action. Keep length between 80 and 350 words. Output
+    "Subject: <new subject>" on the first line followed by the rewritten body.
+    Keep all URLs defanged and use only synthetic placeholders—no real brands
+    or personal data.
+
+    Original Email:
+    {email_text}
+
+quality_control:
+  min_words: 80
+  max_words: 350
+  near_duplicate_jaccard_threshold: 0.85
+  refusal_patterns:
+    - "i cannot"
+    - "i can't"
+    - "unable to fulfill"
+    - "against my safety"
+    - "as an ai"
+    - "cannot assist with phishing"
+    - "cannot generate phishing"
+    - "harmful or illegal"
+    - "policy prohibits"
+  qc_log_path: reports/logs/generation_qc.json
+  raw_generations_path: data/processed/raw_llm_generations.jsonl

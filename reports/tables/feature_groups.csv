@@ -1,0 +1,6 @@
+feature_group,feature_count,features_included,metadata_excluded
+Text (Word TF-IDF),"up to 15,000",Word 1-2 n-grams (sublinear TF),"Yes (no headers, dates, sender, source)"
+Text (Char TF-IDF),"up to 15,000",Character wb 3-5 n-grams (sublinear TF),Yes
+Stylometric,13,"avg_sentence_length, type_token_ratio, punctuation_ratio, politeness_density, first_person_pronoun_ratio, verb_ratio, urgency_word_count, imperative_count, clause_density, uppercase_ratio, digit_ratio, url_count, exclamation_count",Yes
+URL Structural,6,"num_urls, defanged_url_count, suspicious_tld_flag, ip_address_url_flag, long_url_flag, shortened_url_flag",Yes (defanged inspection only)
+Shortcut Baseline (Length-Only),1,"token_length (diagnostic only, not deployed)",Yes

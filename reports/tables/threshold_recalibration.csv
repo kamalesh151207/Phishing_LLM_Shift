@@ -1,0 +1,4 @@
+held_out_generator,calibration_slice_pct,default_thr_0_5_f1,default_thr_0_5_fpr,recal_max_f1_thr,recal_max_f1,recal_max_f1_fpr,recal_fpr_le_1pct_thr,recal_fpr_le_1pct_recall,recal_fpr_le_1pct_fpr,calibration_gap_reduction_pct
+llama,20% (disjoint from test),TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+mistral,20% (disjoint from test),TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN
+qwen,20% (disjoint from test),TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN,TBD_AFTER_RUN

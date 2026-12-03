@@ -1,0 +1,43 @@
+seed: 42
+
+primary_metric:
+  name: fpr_at_95_recall
+  target_recall: 0.95
+  target_fpr_cap: 0.01
+
+bootstrap:
+  n_resamples: 1000
+  confidence_level: 0.95
+
+experiments:
+  E1_in_generator:
+    description: Train and test within the same generator distribution.
+    generators:
+      - human
+      - llama
+      - mistral
+      - qwen
+  E2_leave_one_generator_out:
+    description: Train on human + two LLM generators, test on held-out LLM generator.
+    held_out_llm_generators:
+      - llama
+      - mistral
+      - qwen
+  E3_threshold_recalibration:
+    description: Recalibrate decision threshold on a 10-30% slice of held-out generator.
+    calibration_fraction: 0.20
+    strategies:
+      - max_f1
+      - fpr_le_1pct_at_recall_95pct
+  E4_paraphrase_attack:
+    description: Rewrite test phishing emails via separate paraphrase LLM and compute evasion rate.
+    max_eval_samples: 200
+    paraphrase_generator: paraphrase_model
+  E5_shortcut_checks:
+    description: Length-only baseline and human-vs-LLM author classification on legitimate-only data.
+    high_auc_warning_threshold: 0.70
+
+outputs:
+  tables_dir: reports/tables
+  figures_dir: reports/figures
+  logs_dir: reports/logs
