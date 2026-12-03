@@ -483,12 +483,26 @@ def render_email_analysis_page(
         threshold=threshold,
     )
 
+    # Restore persisted input values if Streamlit cleaned up unmounted widget keys on page change
+    for w_key, s_key, default_v in [
+        ("pg_subject", "saved_subject", ""),
+        ("pg_sender", "saved_sender", ""),
+        ("pg_body", "saved_body", ""),
+        ("pg_sample_choice", "saved_sample_choice", "-- Custom Email Input --"),
+    ]:
+        if w_key not in st.session_state:
+            st.session_state[w_key] = st.session_state.get(s_key, default_v)
+
     def _on_sample_change() -> None:
         choice = st.session_state["pg_sample_choice"]
         sample = SAMPLE_EMAILS.get(choice, SAMPLE_EMAILS["-- Custom Email Input --"])
         st.session_state["pg_subject"] = sample["subject"]
         st.session_state["pg_sender"] = sample["sender"]
         st.session_state["pg_body"] = sample["body"]
+        st.session_state["saved_sample_choice"] = choice
+        st.session_state["saved_subject"] = sample["subject"]
+        st.session_state["saved_sender"] = sample["sender"]
+        st.session_state["saved_body"] = sample["body"]
         st.session_state["pg_submitted"] = False
 
     def _on_clear() -> None:
@@ -496,6 +510,10 @@ def render_email_analysis_page(
         st.session_state["pg_sender"] = ""
         st.session_state["pg_body"] = ""
         st.session_state["pg_sample_choice"] = "-- Custom Email Input --"
+        st.session_state["saved_subject"] = ""
+        st.session_state["saved_sender"] = ""
+        st.session_state["saved_body"] = ""
+        st.session_state["saved_sample_choice"] = "-- Custom Email Input --"
         st.session_state["pg_submitted"] = False
 
     col_left, col_right = st.columns([1.02, 1.0], gap="large")
@@ -540,6 +558,10 @@ def render_email_analysis_page(
         b1, b2 = st.columns([1.2, 1.0])
         analyze_clicked = b1.button("Analyze Email", key="btn_analyze", type="primary", width="stretch")
         b2.button("Clear Input", key="btn_clear", type="secondary", on_click=_on_clear, width="stretch")
+        st.session_state["saved_subject"] = subject
+        st.session_state["saved_sender"] = sender
+        st.session_state["saved_body"] = body
+        st.session_state["saved_sample_choice"] = st.session_state.get("pg_sample_choice", "-- Custom Email Input --")
         st.markdown("</div>", unsafe_allow_html=True)
 
     # Validation & state update
@@ -887,7 +909,27 @@ def render_analytics_page(
             )
 
     if master_df is None or not models:
-        st.warning("Analytics require `data/processed/master.csv` and trained models in `models/`.")
+        st.info(
+            "Local corpus (`data/processed/master.csv`) is excluded from version control to avoid "
+            "redistributing raw email text. Displaying verified Phase I evaluation metrics and static "
+            "diagnostic figures from `reports/metrics.json` and `reports/figures/`."
+        )
+        if metrics:
+            st.markdown('<div class="pg-card"><p class="pg-card-title">Verified Phase I Pilot Metrics</p>', unsafe_allow_html=True)
+            st.dataframe(pd.DataFrame(metrics).T.reset_index(names="Model"), width="stretch", hide_index=True)
+            st.markdown("</div>", unsafe_allow_html=True)
+        fig_dir = repo_root / "reports/figures"
+        for (l_fn, l_cap), (r_fn, r_cap) in [
+            (("fig_dataset_composition.png", "Pilot Dataset Composition (n = 1,200)"), ("fig_model_comparison.png", "Pilot Model Performance Comparison")),
+            (("confusion_logreg.png", "Confusion Matrix — Logistic Regression"), ("confusion_svm.png", "Confusion Matrix — Calibrated Linear SVM")),
+            (("roc_logreg.png", "ROC Curve — Logistic Regression"), ("roc_svm.png", "ROC Curve — Calibrated Linear SVM")),
+            (("pr_logreg.png", "Precision–Recall — Logistic Regression"), ("pr_svm.png", "Precision–Recall — Calibrated Linear SVM")),
+        ]:
+            c_a, c_b = st.columns(2)
+            if (fig_dir / l_fn).exists():
+                c_a.image(str(fig_dir / l_fn), caption=l_cap, width="stretch")
+            if (fig_dir / r_fn).exists():
+                c_b.image(str(fig_dir / r_fn), caption=r_cap, width="stretch")
         return
 
     # Compute real predictions on exact 80/20 stratified holdout (random_state=42)

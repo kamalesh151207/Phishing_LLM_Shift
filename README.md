@@ -40,6 +40,14 @@ pip install -r requirements.txt
 pip install -r requirements-train.txt
 ```
 
+### Streamlit Community Cloud Deployment
+
+- **Repository:** `https://github.com/kamalesh151207/Phishing_LLM_Shift` (`main` branch)
+- **Main file path:** `app/streamlit_app.py` (or `app/dashboard.py`)
+- **Python version:** `3.12` (pinned via `.python-version`)
+- **Runtime dependencies:** `requirements.txt` (lightweight prebuilt binary wheels; excludes `torch`, `transformers`, `xgboost`, `matplotlib`, `seaborn`, and `jupyter`)
+- **Included deployment models:** `models/logreg.pkl` and `models/svm.pkl` (raw/processed email datasets remain excluded via `.gitignore`)
+
 ---
 
 ## 3. Data Access Instructions
