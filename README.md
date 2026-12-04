@@ -26,12 +26,21 @@ phishing-llm-shift/
 
 ---
 
-## 2. Environment Setup
+## 2. Cross-Platform Environment Setup (Windows & macOS)
+
+- **Recommended Python Version:** `3.12` (supported across `3.11 – 3.14`; pinned to `3.12` in `.python-version` for cloud deployment)
+- **Tracked Pilot Models:** `models/logreg.pkl` and `models/svm.pkl` are included in the repository so a clean `git pull` / `git clone` provides ready-to-run artifacts immediately.
+- **Aggregate Corpus Summary:** `reports/pilot_dataset_summary.json` is included so dataset composition charts remain accurate without redistributing third-party email corpora (`data/processed/master.csv`).
+
+### Option A — macOS Terminal
 
 ```bash
-python3 -m venv .venv
+git clone https://github.com/kamalesh151207/Phishing_LLM_Shift.git
+cd Phishing_LLM_Shift/phishing-llm-shift || cd Phishing_LLM_Shift
+
+python3.12 -m venv .venv
 source .venv/bin/activate
-pip install --upgrade pip
+python -m pip install --upgrade pip
 
 # Web app / inference runtime (lightweight prebuilt wheels)
 pip install -r requirements.txt
@@ -40,13 +49,83 @@ pip install -r requirements.txt
 pip install -r requirements-train.txt
 ```
 
+### Option B — Windows PowerShell
+
+```powershell
+git clone https://github.com/kamalesh151207/Phishing_LLM_Shift.git
+cd Phishing_LLM_Shift
+
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+
+# Web app / inference runtime (lightweight prebuilt wheels)
+pip install -r requirements.txt
+
+# Optional: full offline training & dataset rebuilding
+pip install -r requirements-train.txt
+```
+
+### Generating / Restoring Model Artifacts (If Missing)
+
+If `models/logreg.pkl` or `models/svm.pkl` are absent or need to be rebuilt locally (requires `data/processed/master.csv` under the project root; existing valid models are preserved unless `--force` is passed):
+
+```bash
+# macOS Terminal (run from project root, or from any working directory)
+python scripts/02b_build_master.py   # Only if data/processed/master.csv is not built yet and data/raw/ corpora are present
+python scripts/05b_train_real.py     # Generates models/logreg.pkl & models/svm.pkl only if missing/corrupted
+python scripts/05b_train_real.py --force   # Explicit retrain & overwrite
+```
+
+```powershell
+# Windows PowerShell
+python scripts\02b_build_master.py
+python scripts\05b_train_real.py
+python scripts\05b_train_real.py --force
+```
+
+---
+
+## 2.1 Application Startup & Network Access Scenarios
+
+> **Important:** `http://localhost:8501` always points to the **local computer where the browser is running**. A browser on a Windows PC cannot reach a server running on a Mac via `localhost`; it must use the Mac's LAN IP address.
+
+### Scenario A — Running Directly on Windows (`localhost`)
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+streamlit run app\streamlit_app.py --server.address localhost --server.port 8501
+```
+
+Then open in Chrome/Edge on the same Windows PC:
+`http://localhost:8501`
+
+*(Note: Because model paths resolve via `pathlib.Path` relative to the project root, launching from outside the repository root, e.g. `streamlit run C:\path\to\app\streamlit_app.py`, also locates `models/logreg.pkl` and `models/svm.pkl` reliably.)*
+
+### Scenario B — Running on macOS and Accessing from Windows over LAN
+
+`.streamlit/config.toml` configures Streamlit to bind to `address = "0.0.0.0"` on `port = 8501` so it accepts connections across the local network.
+
+1. **On the Mac**, find your Wi-Fi / Ethernet LAN IP and launch Streamlit:
+   ```bash
+   ipconfig getifaddr en0
+   # Example output: 192.168.1.42
+   source .venv/bin/activate
+   streamlit run app/streamlit_app.py --server.address 0.0.0.0 --server.port 8501
+   ```
+2. **macOS Firewall Permissions:** On macOS, open **System Settings -> Network -> Firewall -> Options...** and ensure incoming connections are **Allowed** for `Python` / `.venv/bin/python` (or click **Allow** when prompted at startup). Ensure both Mac and Windows devices are on the same local network and AP/client isolation is disabled.
+3. **On the Windows computer**, open your browser to the Mac's LAN IP:
+   ```text
+   http://192.168.1.42:8501
+   ```
+
 ### Streamlit Community Cloud Deployment
 
 - **Repository:** `https://github.com/kamalesh151207/Phishing_LLM_Shift` (`main` branch)
 - **Main file path:** `app/streamlit_app.py` (or `app/dashboard.py`)
 - **Python version:** `3.12` (pinned via `.python-version`)
-- **Runtime dependencies:** `requirements.txt` (lightweight prebuilt binary wheels; excludes `torch`, `transformers`, `xgboost`, `matplotlib`, `seaborn`, and `jupyter`)
-- **Included deployment models:** `models/logreg.pkl` and `models/svm.pkl` (raw/processed email datasets remain excluded via `.gitignore`)
+- **Runtime dependencies:** `requirements.txt` (lightweight prebuilt binary wheels including `scikit-learn>=1.9.0,<2.0.0`; excludes `torch`, `transformers`, `xgboost`, `matplotlib`, `seaborn`, and `jupyter`)
+- **Included deployment models & metrics:** `models/logreg.pkl`, `models/svm.pkl`, `reports/metrics.json`, `reports/pilot_dataset_summary.json`, and `reports/figures/*.png` (raw/processed email text remains excluded via `.gitignore`)
 
 ---
 

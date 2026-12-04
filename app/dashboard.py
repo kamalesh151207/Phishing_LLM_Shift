@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import sys
 from pathlib import Path
 
@@ -15,12 +16,14 @@ sys.path.insert(0, str(APP_DIR))
 from icons import brand_logo_svg  # noqa: E402
 from theme import apply_enterprise_theme  # noqa: E402
 from ui_components import (  # noqa: E402
+    active_model_label,
     load_artifacts,
     render_analytics_page,
     render_dashboard_page,
     render_disclaimer,
     render_email_analysis_page,
     render_model_info_page,
+    render_model_status_banner,
     render_settings_page,
 )
 
@@ -51,6 +54,7 @@ def _init_state() -> None:
         "pg_input_error": "",
         "pg_settings_saved": "",
         "pg_analytics_focus": "All Analytics",
+        "pg_analysis_history": [],
     }
     for k, v in defaults.items():
         if k not in st.session_state:
@@ -71,32 +75,32 @@ def main() -> None:
     models = artifacts["models"]
     metrics = artifacts["metrics"]
     master_df = artifacts["master_df"]
+    dataset_summary = artifacts["dataset_summary"]
     model_cfg = artifacts["model_cfg"]
+    diagnostics = artifacts["diagnostics"]
 
-    if not models:
-        st.error(
-            "No trained pilot model artifacts found in `models/`. "
-            "Run `python scripts/05b_train_real.py` to generate `models/logreg.pkl` and `models/svm.pkl`."
-        )
-        render_disclaimer()
-        st.stop()
+    if models:
+        if st.session_state["pg_model_key"] not in models:
+            st.session_state["pg_model_key"] = next(iter(models.keys()))
+        model_key: str | None = st.session_state["pg_model_key"]
+        active_model = models[model_key]
+    else:
+        model_key = None
+        active_model = None
 
-    if st.session_state["pg_model_key"] not in models:
-        st.session_state["pg_model_key"] = next(iter(models.keys()))
-
-    model_key = st.session_state["pg_model_key"]
-    active_model = models[model_key]
     threshold = float(st.session_state["pg_threshold"])
+    active_label = active_model_label(active_model)
+    status_badge_color = "#15803D" if active_model is not None else "#D97706"
 
-    # Clean White Left Sidebar
+    # Clean White Left Sidebar (always intact even if models are unavailable)
     with st.sidebar:
         st.markdown(
             f"""
             <div style="display:flex; align-items:center; gap:10px; padding:4px 4px 16px 4px;
-                        border-bottom:1px solid #E5EAF1; margin-bottom:14px;">
+                        border-bottom:1px solid #E2E8F0; margin-bottom:14px;">
                 {brand_logo_svg(36)}
                 <div>
-                    <div style="font-size:16px; font-weight:700; color:#14243B; line-height:1.2;">PhishGuard AI</div>
+                    <div style="font-size:16px; font-weight:700; color:#172B4D; line-height:1.2;">PhishGuard AI</div>
                     <div style="font-size:11.5px; color:#64748B;">Security Intelligence Platform</div>
                 </div>
             </div>
@@ -117,18 +121,29 @@ def main() -> None:
 
         st.markdown(
             f"""
-            <div style="margin-top:24px; padding:13px 14px; background:#F5F7FB; border:1px solid #E5EAF1;
+            <div style="margin-top:24px; padding:13px 14px; background:#F5F7FB; border:1px solid #E2E8F0;
                         border-radius:10px; font-size:12px; color:#334155; line-height:1.65;">
                 <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em;
                             color:#64748B; margin-bottom:6px;">Application Status</div>
-                <div><strong>Active Model:</strong> {active_model['short_name']}</div>
+                <div><strong>Active Model:</strong> <span style="color:{status_badge_color}; font-weight:600;">{html.escape(active_label)}</span></div>
                 <div><strong>Threshold:</strong> {threshold:.2f}</div>
                 <div><strong>Research Phase:</strong> Phase I Pilot</div>
-                <div><strong>Version:</strong> v1.2.0</div>
+                <div><strong>Version:</strong> v1.2.1</div>
             </div>
             """,
             unsafe_allow_html=True,
         )
+
+    # Display informative setup / error diagnostics without replacing the page
+    missing_pkgs = diagnostics.get("missing_packages", [])
+    if missing_pkgs:
+        st.error(
+            "Missing required Python packages: "
+            + ", ".join(missing_pkgs)
+            + ". Run `pip install --upgrade -r requirements.txt`."
+        )
+
+    render_model_status_banner(diagnostics=diagnostics, models_loaded=len(models))
 
     # Route selected page
     current_page = st.session_state["pg_nav"]
@@ -138,6 +153,7 @@ def main() -> None:
             model_info=active_model,
             metrics=metrics,
             master_df=master_df,
+            dataset_summary=dataset_summary,
             threshold=threshold,
         )
     elif current_page == "Email Analysis":
@@ -150,13 +166,26 @@ def main() -> None:
         render_analytics_page(
             repo_root=REPO_ROOT,
             models=models,
+            model_info=active_model,
             metrics=metrics,
             master_df=master_df,
+            dataset_summary=dataset_summary,
         )
     elif current_page == "Model Information":
-        render_model_info_page(models=models, metrics=metrics, model_cfg=model_cfg)
+        render_model_info_page(
+            models=models,
+            model_info=active_model,
+            metrics=metrics,
+            model_cfg=model_cfg,
+            diagnostics=diagnostics,
+        )
     elif current_page == "Settings":
-        render_settings_page(models=models, model_cfg=model_cfg)
+        render_settings_page(
+            models=models,
+            model_info=active_model,
+            model_cfg=model_cfg,
+            diagnostics=diagnostics,
+        )
 
     render_disclaimer()
 

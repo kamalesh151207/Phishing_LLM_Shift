@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import pickle
+import tempfile
 from pathlib import Path
 
-os.environ.setdefault("MPLCONFIGDIR", "/tmp/matplotlib")
+os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "matplotlib"))
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -28,6 +30,11 @@ from sklearn.pipeline import Pipeline
 from sklearn.svm import LinearSVC
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+MODELS_DIR = REPO_ROOT / "models"
+FIGURES_DIR = REPO_ROOT / "reports" / "figures"
+LOGS_DIR = REPO_ROOT / "reports" / "logs"
+MASTER_PATH = REPO_ROOT / "data" / "processed" / "master.csv"
+METRICS_PATH = REPO_ROOT / "reports" / "metrics.json"
 
 
 def compute_fpr_at_target_recall(y_true: np.ndarray, y_prob: np.ndarray, target_recall: float = 0.95) -> tuple[float, float, float]:
@@ -46,17 +53,51 @@ def compute_fpr_at_target_recall(y_true: np.ndarray, y_prob: np.ndarray, target_
     return fpr, rec, thr
 
 
+def _artifacts_ready(model_names: tuple[str, ...]) -> bool:
+    """Return True if all expected model artifacts exist, are non-empty, and unpickle cleanly."""
+    for name in model_names:
+        artifact_path = MODELS_DIR / f"{name}.pkl"
+        if not artifact_path.is_file() or artifact_path.stat().st_size == 0:
+            return False
+        try:
+            with artifact_path.open("rb") as fh:
+                est = pickle.load(fh)
+            if not hasattr(est, "predict_proba"):
+                return False
+        except Exception:
+            return False
+    return True
+
+
 def main() -> None:
-    os.chdir(REPO_ROOT)
-    os.makedirs("models", exist_ok=True)
-    os.makedirs("reports/figures", exist_ok=True)
-    os.makedirs("reports/logs", exist_ok=True)
+    parser = argparse.ArgumentParser(description="Train pilot TF-IDF Logistic Regression & Linear SVM models.")
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Retrain and overwrite existing models/logreg.pkl and models/svm.pkl artifacts.",
+    )
+    args = parser.parse_args()
 
-    master_path = Path("data/processed/master.csv")
-    if not master_path.exists():
-        raise FileNotFoundError("data/processed/master.csv not found. Run scripts/02b_build_master.py first.")
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
 
-    df = pd.read_csv(master_path)
+    if not args.force and _artifacts_ready(("logreg", "svm")):
+        print(
+            "Existing trained model artifacts already exist and loaded cleanly in "
+            f"{MODELS_DIR}. Skipping retraining to avoid overwriting valid models "
+            "(pass --force to retrain)."
+        )
+        return
+
+    if not MASTER_PATH.exists():
+        raise FileNotFoundError(
+            f"Dataset file not found at {MASTER_PATH}. "
+            "Place raw corpora under data/raw/ and run `python scripts/02b_build_master.py` first, "
+            "or pull pre-trained artifacts via `git pull origin main`."
+        )
+
+    df = pd.read_csv(MASTER_PATH)
     if df["label"].nunique() < 2:
         raise ValueError("master.csv must contain both 'phishing' and 'legitimate' classes.")
 
@@ -119,7 +160,7 @@ def main() -> None:
         ax.set_title(f"Confusion Matrix — {name} (threshold = 0.50)")
         plt.colorbar(im, ax=ax)
         plt.tight_layout()
-        plt.savefig(f"reports/figures/confusion_{name}.png", dpi=120)
+        plt.savefig(FIGURES_DIR / f"confusion_{name}.png", dpi=120)
         plt.close()
 
         # 2. ROC curve image
@@ -132,7 +173,7 @@ def main() -> None:
         ax.set_title(f"ROC Curve — {name}")
         ax.legend(loc="lower right")
         plt.tight_layout()
-        plt.savefig(f"reports/figures/roc_{name}.png", dpi=120)
+        plt.savefig(FIGURES_DIR / f"roc_{name}.png", dpi=120)
         plt.close()
 
         # 3. Precision-Recall curve image
@@ -145,14 +186,14 @@ def main() -> None:
         ax.set_title(f"Precision-Recall Curve — {name}")
         ax.legend(loc="lower left")
         plt.tight_layout()
-        plt.savefig(f"reports/figures/pr_{name}.png", dpi=120)
+        plt.savefig(FIGURES_DIR / f"pr_{name}.png", dpi=120)
         plt.close()
 
-        with open(f"models/{name}.pkl", "wb") as fh:
-            pickle.dump(pipe, fh)
+        model_path = MODELS_DIR / f"{name}.pkl"
+        with model_path.open("wb") as fh:
+            pickle.dump(pipe, fh, protocol=5)
 
-    with open("reports/metrics.json", "w", encoding="utf-8") as fh:
-        json.dump(results, fh, indent=2)
+    METRICS_PATH.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(results, indent=2))
 
 

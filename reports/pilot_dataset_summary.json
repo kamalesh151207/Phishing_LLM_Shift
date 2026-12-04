@@ -1,0 +1,148 @@
+{
+  "dataset": "Pilot Corpus (data/processed/master.csv)",
+  "total_emails": 1200,
+  "phishing_count": 600,
+  "legitimate_count": 600,
+  "composition": [
+    {
+      "author_type": "human",
+      "label": "legitimate",
+      "source": "easy_ham",
+      "emails": 400
+    },
+    {
+      "author_type": "human",
+      "label": "phishing",
+      "source": "nazario",
+      "emails": 400
+    },
+    {
+      "author_type": "llm",
+      "label": "legitimate",
+      "source": "fallback_template",
+      "emails": 200
+    },
+    {
+      "author_type": "llm",
+      "label": "phishing",
+      "source": "fallback_template",
+      "emails": 200
+    }
+  ],
+  "source_counts": [
+    {
+      "source": "easy_ham",
+      "label": "legitimate",
+      "count": 400
+    },
+    {
+      "source": "fallback_template",
+      "label": "legitimate",
+      "count": 200
+    },
+    {
+      "source": "fallback_template",
+      "label": "phishing",
+      "count": 200
+    },
+    {
+      "source": "nazario",
+      "label": "phishing",
+      "count": 400
+    }
+  ],
+  "token_length_bins": [
+    {
+      "author_type": "human",
+      "bin_start": 75,
+      "bin_end": 100,
+      "count": 100
+    },
+    {
+      "author_type": "human",
+      "bin_start": 100,
+      "bin_end": 125,
+      "count": 78
+    },
+    {
+      "author_type": "human",
+      "bin_start": 125,
+      "bin_end": 150,
+      "count": 108
+    },
+    {
+      "author_type": "human",
+      "bin_start": 150,
+      "bin_end": 175,
+      "count": 103
+    },
+    {
+      "author_type": "human",
+      "bin_start": 175,
+      "bin_end": 200,
+      "count": 75
+    },
+    {
+      "author_type": "human",
+      "bin_start": 200,
+      "bin_end": 225,
+      "count": 74
+    },
+    {
+      "author_type": "human",
+      "bin_start": 225,
+      "bin_end": 250,
+      "count": 63
+    },
+    {
+      "author_type": "human",
+      "bin_start": 250,
+      "bin_end": 275,
+      "count": 81
+    },
+    {
+      "author_type": "human",
+      "bin_start": 275,
+      "bin_end": 300,
+      "count": 36
+    },
+    {
+      "author_type": "human",
+      "bin_start": 300,
+      "bin_end": 325,
+      "count": 17
+    },
+    {
+      "author_type": "human",
+      "bin_start": 325,
+      "bin_end": 350,
+      "count": 24
+    },
+    {
+      "author_type": "human",
+      "bin_start": 350,
+      "bin_end": 375,
+      "count": 22
+    },
+    {
+      "author_type": "human",
+      "bin_start": 375,
+      "bin_end": 400,
+      "count": 19
+    },
+    {
+      "author_type": "llm",
+      "bin_start": 75,
+      "bin_end": 100,
+      "count": 400
+    }
+  ],
+  "token_length_stats": {
+    "min": 77,
+    "q25": 80.0,
+    "median": 128.0,
+    "mean": 154.5,
+    "q75": 212.25,
+    "max": 399
+  }
+}
