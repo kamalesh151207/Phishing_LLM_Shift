@@ -5,12 +5,15 @@ from __future__ import annotations
 import html
 import importlib
 import json
+import logging
 import pickle
 import platform
 import warnings
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+_MODEL_LOGGER = logging.getLogger("phishguard.models")
 
 import altair as alt
 import numpy as np
@@ -134,8 +137,103 @@ def _package_version(mod_name: str) -> str | None:
         return None
 
 
-def _load_single_model(key: str, label: str, short_name: str, artifact_path: Path) -> tuple[dict[str, Any] | None, dict[str, Any]]:
-    """Safely inspect and unpickle one trained scikit-learn pipeline artifact."""
+def _extract_serialized_sklearn_version(pipeline: Any) -> str | None:
+    """Inspect serialized _sklearn_version metadata recorded on the estimator or its steps."""
+    try:
+        state = pipeline.__getstate__()
+        if isinstance(state, dict) and state.get("_sklearn_version"):
+            return str(state["_sklearn_version"])
+    except Exception:
+        pass
+    try:
+        for est in getattr(pipeline, "named_steps", {}).values():
+            st_dict = est.__getstate__()
+            if isinstance(st_dict, dict) and st_dict.get("_sklearn_version"):
+                return str(st_dict["_sklearn_version"])
+    except Exception:
+        pass
+    return None
+
+
+def _summarize_warnings(caught: list[warnings.WarningMessage]) -> list[str]:
+    """Deduplicate caught model-loading warnings while keeping useful version summaries."""
+    if not caught:
+        return []
+    grouped: dict[str, int] = {}
+    for w in caught:
+        msg = f"{w.category.__name__}: {str(w.message).strip()}"
+        grouped[msg] = grouped.get(msg, 0) + 1
+    out: list[str] = []
+    for msg, count in grouped.items():
+        out.append(f"{msg} (x{count})" if count > 1 else msg)
+    return out
+
+
+def _validate_loaded_pipeline(key: str, pipeline: Any, installed_sklearn: str | None) -> tuple[bool, str | None, dict[str, Any]]:
+    """Verify pipeline structure, TF-IDF preprocessing params, class labels, and finite predictions."""
+    meta: dict[str, Any] = {
+        "serialized_sklearn": _extract_serialized_sklearn_version(pipeline),
+        "installed_sklearn": installed_sklearn or "unavailable",
+        "steps": [],
+        "classes": [],
+        "vocab_size": 0,
+        "ngram_range": None,
+    }
+    if not hasattr(pipeline, "predict_proba") or not hasattr(pipeline, "named_steps"):
+        return False, "Artifact does not expose a scikit-learn Pipeline with `predict_proba`.", meta
+
+    steps = getattr(pipeline, "named_steps", {})
+    meta["steps"] = list(steps.keys())
+    tfidf = steps.get("tfidf")
+    clf = steps.get("clf")
+    if tfidf is None or clf is None:
+        return False, f"Pipeline missing expected `tfidf`/`clf` steps (found {meta['steps']}).", meta
+
+    vocab = getattr(tfidf, "vocabulary_", None)
+    if not vocab:
+        return False, "TF-IDF vectorizer has no fitted `vocabulary_`.", meta
+    meta["vocab_size"] = int(len(vocab))
+    meta["ngram_range"] = tuple(getattr(tfidf, "ngram_range", ()))
+    if meta["ngram_range"] != (1, 2) or getattr(tfidf, "min_df", None) != 2 or getattr(tfidf, "max_features", None) != 20000:
+        return False, (
+            f"Unexpected preprocessing configuration (ngram_range={meta['ngram_range']}, "
+            f"min_df={getattr(tfidf, 'min_df', None)}, max_features={getattr(tfidf, 'max_features', None)})."
+        ), meta
+
+    if key == "logreg" and not hasattr(clf, "coef_"):
+        return False, "Logistic Regression step missing fitted `coef_` weights.", meta
+    if key == "svm" and not hasattr(clf, "calibrated_classifiers_"):
+        return False, "Calibrated Linear SVM step missing fitted calibration folds.", meta
+
+    classes = [int(c) for c in getattr(pipeline, "classes_", [])]
+    meta["classes"] = classes
+    if classes != [0, 1]:
+        return False, f"Unexpected classification labels {classes}; expected `[0, 1]`.", meta
+
+    try:
+        probs = pipeline.predict_proba([
+            "Monthly account summary statement is ready for viewing.",
+            "Urgent action required: verify your password immediately at hxxp://verify[.]invalid.",
+        ])
+        probs_arr = np.asarray(probs, dtype=float)
+        if probs_arr.shape != (2, 2) or not np.all(np.isfinite(probs_arr)):
+            return False, f"Validation inference returned invalid shape/values ({probs_arr.shape}).", meta
+        if np.any((probs_arr < 0.0) | (probs_arr > 1.0)):
+            return False, "Validation inference returned probabilities outside [0, 1].", meta
+    except Exception as exc:
+        return False, f"Validation inference failed ({type(exc).__name__}: {exc}).", meta
+
+    return True, None, meta
+
+
+def _load_single_model(
+    key: str,
+    label: str,
+    short_name: str,
+    artifact_path: Path,
+    installed_sklearn: str | None,
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """Safely unpickle, validate, and capture diagnostics for one trained model artifact."""
     status_rec: dict[str, Any] = {
         "key": key,
         "name": label,
@@ -143,19 +241,26 @@ def _load_single_model(key: str, label: str, short_name: str, artifact_path: Pat
         "path": artifact_path,
         "exists": artifact_path.is_file(),
         "loaded": False,
+        "health": "red",
         "status": "missing",
         "size_kb": None,
+        "serialized_sklearn": None,
+        "installed_sklearn": installed_sklearn or "unavailable",
+        "classes": [],
+        "vocab_size": 0,
         "warnings": [],
         "error": None,
     }
 
     if not artifact_path.exists():
         status_rec["error"] = f"Missing model artifact at {artifact_path}."
+        _MODEL_LOGGER.warning("%s", status_rec["error"])
         return None, status_rec
 
     if not artifact_path.is_file():
         status_rec["status"] = "load_error"
         status_rec["error"] = f"Expected file at {artifact_path}, but found a non-file entry."
+        _MODEL_LOGGER.error("%s", status_rec["error"])
         return None, status_rec
 
     try:
@@ -163,12 +268,14 @@ def _load_single_model(key: str, label: str, short_name: str, artifact_path: Pat
     except OSError as exc:
         status_rec["status"] = "load_error"
         status_rec["error"] = f"Unable to access {artifact_path}: {exc}"
+        _MODEL_LOGGER.error("%s", status_rec["error"])
         return None, status_rec
 
     status_rec["size_kb"] = round(size_bytes / 1024.0, 1)
     if size_bytes == 0:
         status_rec["status"] = "corrupted"
         status_rec["error"] = f"Model file {artifact_path} is empty (0 bytes)."
+        _MODEL_LOGGER.error("%s", status_rec["error"])
         return None, status_rec
 
     try:
@@ -180,51 +287,72 @@ def _load_single_model(key: str, label: str, short_name: str, artifact_path: Pat
         mod_missing = getattr(exc, "name", str(exc))
         status_rec["status"] = "missing_dependency"
         status_rec["error"] = (
-            f"Missing Python dependency or incompatible NumPy/scikit-learn module (`{mod_missing}`) "
-            f"while loading {artifact_path.name}. Run `pip install --upgrade -r requirements.txt`."
+            f"Missing dependency or NumPy/scikit-learn module (`{mod_missing}`) while loading {artifact_path.name}. "
+            "Install exact runtime dependencies via `pip install -r requirements.txt`."
         )
+        _MODEL_LOGGER.error("%s", status_rec["error"])
         return None, status_rec
     except (pickle.UnpicklingError, EOFError) as exc:
         status_rec["status"] = "corrupted"
         status_rec["error"] = f"Corrupted or truncated pickle file {artifact_path.name} ({type(exc).__name__}: {exc})."
+        _MODEL_LOGGER.error("%s", status_rec["error"])
         return None, status_rec
     except (ValueError, TypeError, AttributeError) as exc:
         status_rec["status"] = "incompatible_version"
         status_rec["error"] = (
             f"Incompatible model serialization version for {artifact_path.name} ({type(exc).__name__}: {exc}). "
-            "Upgrade dependencies (`pip install --upgrade -r requirements.txt`) or retrain with `--force`."
+            "Sync `scikit-learn==1.9.0` (`pip install -r requirements.txt`) or retrain with `scripts/05b_train_real.py --force`."
         )
+        _MODEL_LOGGER.error("%s", status_rec["error"])
         return None, status_rec
     except OSError as exc:
         status_rec["status"] = "load_error"
         status_rec["error"] = f"Operating system error reading {artifact_path}: {exc}"
+        _MODEL_LOGGER.error("%s", status_rec["error"])
         return None, status_rec
     except Exception as exc:
         status_rec["status"] = "load_error"
         status_rec["error"] = f"Unexpected error loading {artifact_path.name}: {type(exc).__name__}: {exc}"
+        _MODEL_LOGGER.error("%s", status_rec["error"])
         return None, status_rec
 
-    if not hasattr(pipeline, "predict_proba"):
-        status_rec["status"] = "corrupted"
-        status_rec["error"] = f"Loaded object from {artifact_path.name} does not expose `predict_proba`."
-        return None, status_rec
-
-    warning_msgs = [
-        f"{w.category.__name__}: {w.message}"
-        for w in caught
-        if "version" in str(w.message).lower() or "pickle" in str(w.message).lower()
-    ]
+    warning_msgs = _summarize_warnings(caught)
+    is_valid, val_err, meta = _validate_loaded_pipeline(key, pipeline, installed_sklearn)
+    status_rec["serialized_sklearn"] = meta["serialized_sklearn"]
+    status_rec["classes"] = meta["classes"]
+    status_rec["vocab_size"] = meta["vocab_size"]
     status_rec["warnings"] = warning_msgs
-    status_rec["loaded"] = True
-    status_rec["status"] = "ready"
 
+    if not is_valid:
+        status_rec["status"] = "validation_failed"
+        status_rec["error"] = val_err
+        _MODEL_LOGGER.error("Validation failed for %s: %s", artifact_path.name, val_err)
+        return None, status_rec
+
+    version_mismatch = bool(
+        meta["serialized_sklearn"]
+        and installed_sklearn
+        and meta["serialized_sklearn"] != installed_sklearn
+    )
+    if warning_msgs or version_mismatch:
+        status_rec["health"] = "amber"
+        status_rec["status"] = "compatibility_warning"
+        for wm in warning_msgs:
+            _MODEL_LOGGER.warning("%s: %s", artifact_path.name, wm)
+    else:
+        status_rec["health"] = "green"
+        status_rec["status"] = "validated"
+
+    status_rec["loaded"] = True
     return {
         "name": label,
         "short_name": short_name,
         "pipeline": pipeline,
         "path": artifact_path,
         "size_kb": status_rec["size_kb"],
+        "serialized_sklearn": meta["serialized_sklearn"],
         "warnings": warning_msgs,
+        "health": status_rec["health"],
     }, status_rec
 
 
@@ -238,11 +366,12 @@ def load_artifacts(repo_root: Path) -> dict[str, Any]:
     metrics_path = resolved_root / "reports" / "metrics.json"
     cfg_path = resolved_root / "configs" / "models.yaml"
 
+    installed_sklearn = _package_version("sklearn")
     models: dict[str, Any] = {}
     model_statuses: list[dict[str, Any]] = []
     for key, label, short_name in MODEL_SPECS:
         artifact_path = models_dir / f"{key}.pkl"
-        loaded_info, status_rec = _load_single_model(key, label, short_name, artifact_path)
+        loaded_info, status_rec = _load_single_model(key, label, short_name, artifact_path, installed_sklearn)
         model_statuses.append(status_rec)
         if loaded_info is not None:
             models[key] = loaded_info
@@ -285,7 +414,14 @@ def load_artifacts(repo_root: Path) -> dict[str, Any]:
             model_cfg = {}
 
     issues = [s for s in model_statuses if not s["loaded"]]
-    warnings_list = [w for s in model_statuses for w in s["warnings"]]
+    warnings_list = list(dict.fromkeys(w for s in model_statuses for w in s["warnings"]))
+    has_amber = any(s["health"] == "amber" for s in model_statuses)
+    if issues:
+        overall_health = "red"
+    elif has_amber:
+        overall_health = "amber"
+    else:
+        overall_health = "green"
 
     diagnostics: dict[str, Any] = {
         "repo_root": resolved_root,
@@ -302,10 +438,11 @@ def load_artifacts(repo_root: Path) -> dict[str, Any]:
         "model_statuses": model_statuses,
         "issues": issues,
         "warnings": warnings_list,
+        "overall_health": overall_health,
         "runtime_info": {
             "os": f"{platform.system()} {platform.release()}",
             "python": platform.python_version(),
-            "scikit_learn": _package_version("sklearn") or "unavailable",
+            "scikit_learn": installed_sklearn or "unavailable",
             "numpy": _package_version("numpy") or "unavailable",
             "pandas": _package_version("pandas") or "unavailable",
             "streamlit": _package_version("streamlit") or "unavailable",
@@ -381,64 +518,150 @@ def render_top_header(
                     st.rerun()
 
 
-def render_model_status_banner(diagnostics: dict[str, Any], models_loaded: int) -> None:
-    """Display an informative initialization warning when any model artifact cannot be loaded."""
-    issues = diagnostics.get("issues", [])
-    warnings_list = diagnostics.get("warnings", [])
-    if not issues and not warnings_list:
+def _health_dot(health: str) -> str:
+    if health == "green":
+        return '<span class="pg-dot-green"></span>'
+    if health == "amber":
+        return '<span class="pg-dot-warn"></span>'
+    return '<span class="pg-dot-err"></span>'
+
+
+def render_model_health_card(
+    diagnostics: dict[str, Any],
+    models: dict[str, Any],
+    always_show_card: bool = False,
+) -> None:
+    """Render compact Model Health status strip with collapsible Advanced Model Diagnostics."""
+    overall_health = diagnostics.get("overall_health", "red")
+    if not always_show_card and overall_health == "green":
         return
 
-    with st.container(border=True, key="pg_card_model_status"):
-        if models_loaded == 0:
-            st.markdown(
-                f"""
+    statuses_by_key = {s["key"]: s for s in diagnostics.get("model_statuses", [])}
+    lr_st = statuses_by_key.get("logreg", {"loaded": False, "health": "red"})
+    svm_st = statuses_by_key.get("svm", {"loaded": False, "health": "red"})
+    rt = diagnostics.get("runtime_info", {})
+    installed_sk = str(rt.get("scikit_learn", "unavailable"))
+
+    if overall_health == "green":
+        badge_cls, badge_txt = "pg-badge-legit", "All Models Validated"
+        compat_txt = "Compatible"
+    elif overall_health == "amber":
+        badge_cls, badge_txt = "pg-badge-warn", "Compatibility Warning"
+        compat_txt = "Version Mismatch"
+    else:
+        badge_cls, badge_txt = "pg-badge-phish", "Action Required"
+        compat_txt = "Unavailable" if not models else "Partial Availability"
+
+    lr_text = "Available" if lr_st.get("loaded") else "Unavailable"
+    svm_text = "Available" if svm_st.get("loaded") else "Unavailable"
+    artifact_count = f"{len(models)} / {len(diagnostics.get('model_statuses', [])) or 2} Verified"
+
+    serialized_versions = {
+        str(s.get("serialized_sklearn"))
+        for s in diagnostics.get("model_statuses", [])
+        if s.get("serialized_sklearn")
+    }
+    if len(serialized_versions) == 1 and next(iter(serialized_versions)) != installed_sk:
+        sk_label = f"{installed_sk} (saved {next(iter(serialized_versions))})"
+    else:
+        sk_label = installed_sk
+
+    with st.container(border=True, key="pg_card_model_health"):
+        st.markdown(
+            f"""
+            <div>
                 <div class="pg-card-head">
-                    <p class="pg-card-title">{lucide_svg("alert-triangle", color="#D97706", size=18)} Model Initialization Required</p>
-                    <span class="pg-badge pg-badge-warn">Inference Disabled</span>
+                    <p class="pg-card-title">{lucide_svg("cpu", color="#2563EB", size=16)} Model Health</p>
+                    <span class="pg-badge {badge_cls}">{badge_txt}</span>
                 </div>
-                <p class="pg-card-sub" style="margin-bottom:8px;">
-                    Trained classifier artifacts could not be loaded. Navigation, analytics reports, and settings remain
-                    accessible, while live email scoring is disabled until at least one model artifact is available.
-                </p>
-                """,
-                unsafe_allow_html=True,
-            )
-        else:
-            st.markdown(
-                f"""
-                <div class="pg-card-head">
-                    <p class="pg-card-title">{lucide_svg("alert-triangle", color="#D97706", size=17)} Partial Model Diagnostic</p>
-                    <span class="pg-badge pg-badge-blue">1 Active Model Available</span>
+                <div class="pg-health-grid">
+                    <div class="pg-health-item">
+                        <span class="pg-health-label">Logistic Regression</span>
+                        <span class="pg-health-val">{_health_dot(lr_st.get("health", "red"))} {lr_text}</span>
+                    </div>
+                    <div class="pg-health-item">
+                        <span class="pg-health-label">Calibrated Linear SVM</span>
+                        <span class="pg-health-val">{_health_dot(svm_st.get("health", "red"))} {svm_text}</span>
+                    </div>
+                    <div class="pg-health-item">
+                        <span class="pg-health-label">Scikit-learn Version</span>
+                        <span class="pg-health-val">{html.escape(sk_label)}</span>
+                    </div>
+                    <div class="pg-health-item">
+                        <span class="pg-health-label">Model Artifact Status</span>
+                        <span class="pg-health-val">{html.escape(artifact_count)}</span>
+                    </div>
+                    <div class="pg-health-item">
+                        <span class="pg-health-label">Compatibility Status</span>
+                        <span class="pg-health-val">{_health_dot(overall_health)} {html.escape(compat_txt)}</span>
+                    </div>
                 </div>
-                """,
-                unsafe_allow_html=True,
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        issues = diagnostics.get("issues", [])
+        warnings_list = diagnostics.get("warnings", [])
+        if overall_health == "amber":
+            st.warning(
+                "One concise compatibility notice: serialized model metadata differs from installed "
+                f"`scikit-learn {installed_sk}`. Expand **Advanced Model Diagnostics** for details."
+            )
+        elif issues:
+            failed_names = ", ".join(s["short_name"] for s in issues)
+            if len(models) == 0:
+                st.error(
+                    f"Unavailable classifiers: {failed_names}. Live email classification is disabled until valid "
+                    "artifacts load. Expand **Advanced Model Diagnostics** for root cause and setup steps."
+                )
+            else:
+                st.warning(
+                    f"{failed_names} unavailable; remaining validated model stays active. Expand "
+                    "**Advanced Model Diagnostics** for details."
+                )
+
+        with st.expander("Advanced Model Diagnostics", expanded=False):
+            diag_rows = []
+            for s in diagnostics.get("model_statuses", []):
+                diag_rows.append({
+                    "Model": s["name"],
+                    "Health": str(s["health"]).upper(),
+                    "Status": s["status"],
+                    "Serialized sklearn": s.get("serialized_sklearn") or "—",
+                    "Vocab": f"{s['vocab_size']:,}" if s.get("vocab_size") else "—",
+                    "Classes": str(s.get("classes") or "—"),
+                    "Size (KB)": f"{s['size_kb']:.1f}" if s["size_kb"] is not None else "—",
+                    "Path": str(s["path"]),
+                })
+            st.dataframe(pd.DataFrame(diag_rows), width="stretch", hide_index=True)
+
+            if issues:
+                st.markdown("**Load / Validation Errors:**")
+                for item in issues:
+                    st.error(f"**{item['name']} (`models/{item['key']}.pkl`):** {item['error']}")
+
+            if warnings_list:
+                st.markdown("**Captured Serialization Warnings (Deduplicated):**")
+                for w_msg in warnings_list:
+                    st.caption(f"• {w_msg}")
+
+            st.caption(
+                f"Runtime: Python {rt.get('python')} on {rt.get('os')} | "
+                f"scikit-learn {installed_sk} | numpy {rt.get('numpy')} | "
+                f"Repo Root: {diagnostics.get('repo_root')}"
             )
 
-        for item in issues:
-            rel_name = f"models/{item['key']}.pkl"
-            st.warning(f"**{item['name']} (`{rel_name}`):** {item['error']}")
-
-        for warn_msg in warnings_list:
-            st.info(f"Serialization notice: {warn_msg}")
-
-        if models_loaded == 0 or any(i["status"] in {"missing", "corrupted", "incompatible_version"} for i in issues):
-            repo_root = diagnostics["repo_root"]
-            rt = diagnostics["runtime_info"]
-            with st.expander("Setup & Troubleshooting Commands (Windows PowerShell & macOS)", expanded=(models_loaded == 0)):
+            if issues or warnings_list:
+                repo_root = diagnostics["repo_root"]
                 st.markdown(
                     f"""
-**Resolved Project Root:** `{repo_root}`  
-**Models Directory:** `{diagnostics['models_dir']}`  
-**Runtime:** Python `{rt['python']}` on `{rt['os']}` &bull; `scikit-learn {rt['scikit_learn']}` &bull; `numpy {rt['numpy']}`
-
-**Option 1 — Pull tracked model artifacts & sync compatible wheels:**
+**Synchronize compatible environment or restore artifacts:**
 ```bash
 git pull origin main
 pip install --upgrade -r requirements.txt
 ```
-
-**Option 2 — Regenerate pilot models locally (requires `data/processed/master.csv`):**
-- **Windows PowerShell:**
+- **Windows PowerShell (regenerate only if artifacts are missing/corrupted):**
 ```powershell
 cd "{repo_root}"
 pip install -r requirements-train.txt
@@ -523,9 +746,11 @@ def _kpi_card_html(label: str, icon_name: str, icon_color: str, value: str, desc
 def render_dashboard_page(
     model_key: str | None,
     model_info: dict[str, Any] | None,
+    models: dict[str, Any],
     metrics: dict[str, Any],
     master_df: pd.DataFrame | None,
     dataset_summary: dict[str, Any] | None,
+    diagnostics: dict[str, Any],
     threshold: float,
 ) -> None:
     render_top_header(
@@ -535,6 +760,8 @@ def render_dashboard_page(
         model_info=model_info,
         threshold=threshold,
     )
+
+    render_model_health_card(diagnostics=diagnostics, models=models, always_show_card=True)
 
     metric_lookup_key = model_key if (model_key and metrics and model_key in metrics) else ("logreg" if metrics and "logreg" in metrics else None)
     m = metrics.get(metric_lookup_key, {}) if (metrics and metric_lookup_key) else {}
@@ -1644,7 +1871,7 @@ def render_model_info_page(
             rows.append({
                 "Model": s["name"],
                 "Status": s["status"],
-                "Size (KB)": s["size_kb"] if s["size_kb"] is not None else "—",
+                "Size (KB)": f"{s['size_kb']:.1f}" if s["size_kb"] is not None else "—",
                 "Resolved Path": str(s["path"]),
             })
         st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
@@ -1780,7 +2007,7 @@ def render_settings_page(
                         </tr>
                         <tr>
                             <td style="padding:7px 4px; color:#64748B;">Application Version</td>
-                            <td style="padding:7px 4px; font-weight:600; color:#172B4D; text-align:right;">v1.2.1</td>
+                            <td style="padding:7px 4px; font-weight:600; color:#172B4D; text-align:right;">v1.2.2</td>
                         </tr>
                     </table>
                     <div style="margin-top:12px; padding-top:10px; border-top:1px solid #E2E8F0; font-size:12px; color:#64748B; word-break:break-word;">

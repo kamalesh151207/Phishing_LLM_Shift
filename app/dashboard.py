@@ -6,6 +6,8 @@ import html
 import sys
 from pathlib import Path
 
+import numpy as np
+import sklearn
 import streamlit as st
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -22,8 +24,8 @@ from ui_components import (  # noqa: E402
     render_dashboard_page,
     render_disclaimer,
     render_email_analysis_page,
+    render_model_health_card,
     render_model_info_page,
-    render_model_status_banner,
     render_settings_page,
 )
 
@@ -36,9 +38,34 @@ NAV_ITEMS: list[tuple[str, str, str]] = [
 ]
 
 
+def get_artifact_cache_signature(repo_root: Path) -> tuple:
+    """Refresh cached resources automatically if dependency versions or model/data files change."""
+    tracked = [
+        repo_root / "models" / "logreg.pkl",
+        repo_root / "models" / "svm.pkl",
+        repo_root / "reports" / "metrics.json",
+        repo_root / "reports" / "pilot_dataset_summary.json",
+        repo_root / "data" / "processed" / "master.csv",
+    ]
+    file_stats = []
+    for p in tracked:
+        if p.is_file():
+            st_res = p.stat()
+            file_stats.append((p.name, True, st_res.st_size, st_res.st_mtime_ns))
+        else:
+            file_stats.append((p.name, False, 0, 0))
+    return (
+        str(repo_root.resolve()),
+        sklearn.__version__,
+        np.__version__,
+        sys.version_info[:2],
+        tuple(file_stats),
+    )
+
+
 @st.cache_resource
-def get_cached_artifacts():
-    return load_artifacts(REPO_ROOT)
+def get_cached_artifacts(cache_signature: tuple):
+    return load_artifacts(Path(cache_signature[0]))
 
 
 def _init_state() -> None:
@@ -71,7 +98,7 @@ def main() -> None:
     _init_state()
     apply_enterprise_theme(active_nav=st.session_state["pg_nav"], nav_items=NAV_ITEMS)
 
-    artifacts = get_cached_artifacts()
+    artifacts = get_cached_artifacts(get_artifact_cache_signature(REPO_ROOT))
     models = artifacts["models"]
     metrics = artifacts["metrics"]
     master_df = artifacts["master_df"]
@@ -126,9 +153,10 @@ def main() -> None:
                 <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em;
                             color:#64748B; margin-bottom:6px;">Application Status</div>
                 <div><strong>Active Model:</strong> <span style="color:{status_badge_color}; font-weight:600;">{html.escape(active_label)}</span></div>
+                <div><strong>Models Ready:</strong> {len(models)} / {len(diagnostics.get("model_statuses", [])) or 2}</div>
                 <div><strong>Threshold:</strong> {threshold:.2f}</div>
                 <div><strong>Research Phase:</strong> Phase I Pilot</div>
-                <div><strong>Version:</strong> v1.2.1</div>
+                <div><strong>Version:</strong> v1.2.2</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -143,17 +171,19 @@ def main() -> None:
             + ". Run `pip install --upgrade -r requirements.txt`."
         )
 
-    render_model_status_banner(diagnostics=diagnostics, models_loaded=len(models))
-
-    # Route selected page
     current_page = st.session_state["pg_nav"]
+    if current_page != "Dashboard":
+        render_model_health_card(diagnostics=diagnostics, models=models, always_show_card=False)
+
     if current_page == "Dashboard":
         render_dashboard_page(
             model_key=model_key,
             model_info=active_model,
+            models=models,
             metrics=metrics,
             master_df=master_df,
             dataset_summary=dataset_summary,
+            diagnostics=diagnostics,
             threshold=threshold,
         )
     elif current_page == "Email Analysis":

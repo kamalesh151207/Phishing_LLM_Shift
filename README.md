@@ -124,7 +124,7 @@ Then open in Chrome/Edge on the same Windows PC:
 - **Repository:** `https://github.com/kamalesh151207/Phishing_LLM_Shift` (`main` branch)
 - **Main file path:** `app/streamlit_app.py` (or `app/dashboard.py`)
 - **Python version:** `3.12` (pinned via `.python-version`)
-- **Runtime dependencies:** `requirements.txt` (lightweight prebuilt binary wheels including `scikit-learn>=1.9.0,<2.0.0`; excludes `torch`, `transformers`, `xgboost`, `matplotlib`, `seaborn`, and `jupyter`)
+- **Runtime dependencies:** `requirements.txt` (lightweight prebuilt binary wheels including `scikit-learn==1.9.0` pinned to match serialized pilot artifacts; excludes `torch`, `transformers`, `xgboost`, `matplotlib`, `seaborn`, and `jupyter`)
 - **Included deployment models & metrics:** `models/logreg.pkl`, `models/svm.pkl`, `reports/metrics.json`, `reports/pilot_dataset_summary.json`, and `reports/figures/*.png` (raw/processed email text remains excluded via `.gitignore`)
 
 ---
